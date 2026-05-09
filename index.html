@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Chat</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #080b10;
+    --surface: #0e1219;
+    --surface2: #111820;
+    --border: #1e2530;
+    --accent: #00e5ff;
+    --accent2: #7b61ff;
+    --text: #c8d4e0;
+    --muted: #4a5568;
+    --user-bg: #0d1f2d;
+    --ai-bg: #0d1520;
+    --danger: #ff4757;
+    --sidebar-w: 260px;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.025) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    z-index: 1;
+  }
+
+  .sidebar {
+    width: var(--sidebar-w);
+    background: rgba(10,13,20,0.97);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    flex-shrink: 0;
+    transition: width 0.25s ease;
+  }
+
+  .sidebar.collapsed { width: 0; overflow: hidden; }
+
+  .sidebar-header {
+    padding: 14px 12px 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .new-chat-btn {
+    width: 100%;
+    padding: 9px 12px;
+    background: var(--accent);
+    color: #080b10;
+    border: none;
+    border-radius: 8px;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 0.2s;
+  }
+
+  .new-chat-btn:hover { background: #33ecff; }
+
+  .new-folder-btn {
+    width: 100%;
+    padding: 7px 12px;
+    background: transparent;
+    color: var(--muted);
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.68rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: all 0.2s;
+  }
+
+  .new-folder-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+
+  .sidebar-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 6px;
+  }
+
+  .sidebar-list::-webkit-scrollbar { width: 3px; }
+  .sidebar-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .folder { margin-bottom: 4px; }
+
+  .folder-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    user-select: none;
+    transition: background 0.15s;
+  }
+
+  .folder-header:hover { background: rgba(255,255,255,0.04); color: var(--text); }
+
+  .folder-arrow { font-size: 0.6rem; transition: transform 0.2s; margin-left: auto; }
+  .folder.open .folder-arrow { transform: rotate(90deg); }
+  .folder-chats { display: none; padding-left: 10px; }
+  .folder.open .folder-chats { display: block; }
+  .folder-actions { display: none; gap: 4px; }
+  .folder-header:hover .folder-actions { display: flex; }
+
+  .chat-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    color: var(--muted);
+    transition: all 0.15s;
+    position: relative;
+  }
+
+  .chat-item:hover { background: rgba(255,255,255,0.05); color: var(--text); }
+  .chat-item.active { background: rgba(0,229,255,0.08); color: var(--accent); border-left: 2px solid var(--accent); }
+
+  .chat-item-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.78rem;
+  }
+
+  .chat-item-actions { display: none; gap: 2px; flex-shrink: 0; }
+  .chat-item:hover .chat-item-actions { display: flex; }
+  .chat-item.active .chat-item-actions { display: flex; }
+
+  .bookmark-icon { color: var(--muted); font-size: 0.75rem; flex-shrink: 0; }
+  .chat-item.bookmarked .bookmark-icon { color: #ffd700; }
+
+  .icon-btn {
+    width: 20px; height: 20px;
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.7rem;
+    transition: all 0.15s;
+    padding: 0;
+  }
+
+  .icon-btn:hover { background: rgba(255,255,255,0.1); color: var(--text); }
+  .icon-btn.danger:hover { background: rgba(255,71,87,0.15); color: var(--danger); }
+  .icon-btn.star:hover { color: #ffd700; }
+
+  .bookmarks-section { border-top: 1px solid var(--border); padding: 8px 6px; }
+  .bookmarks-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.62rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 4px 8px 6px;
+  }
+
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(8,11,16,0.92);
+    backdrop-filter: blur(10px);
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+  .sidebar-toggle {
+    width: 32px; height: 32px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    cursor: pointer;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.2s;
+  }
+
+  .sidebar-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+  .chat-title {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 4px;
+    transition: background 0.15s;
+  }
+
+  .chat-title:hover { background: rgba(255,255,255,0.06); }
+
+  .header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+  .popup-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    border-radius: 6px;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+
+  .popup-btn:hover { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px rgba(0,229,255,0.1); }
+  .popup-btn svg { width: 11px; height: 11px; }
+
+  #messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    scroll-behavior: smooth;
+  }
+
+  #messages::-webkit-scrollbar { width: 4px; }
+  #messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .welcome {
+    text-align: center;
+    margin: auto;
+    padding: 40px 20px;
+    opacity: 0.45;
+  }
+
+  .welcome h2 {
+    font-size: 2rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 8px;
+  }
+
+  .welcome p { font-family: 'Space Mono', monospace; font-size: 0.72rem; color: var(--muted); }
+
+  .msg { display: flex; flex-direction: column; max-width: 80%; animation: fadeUp 0.22s ease; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .msg.user { align-self: flex-end; align-items: flex-end; }
+  .msg.ai { align-self: flex-start; align-items: flex-start; }
+
+  .msg-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.62rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 5px;
+    color: var(--muted);
+  }
+
+  .msg.user .msg-label { color: var(--accent); }
+
+  .msg-bubble {
+    padding: 11px 15px;
+    border-radius: 12px;
+    font-size: 0.88rem;
+    line-height: 1.65;
+  }
+
+  .msg.user .msg-bubble { background: var(--user-bg); border: 1px solid rgba(0,229,255,0.18); color: #e2edf5; }
+  .msg.ai .msg-bubble { background: var(--ai-bg); border: 1px solid var(--border); color: var(--text); }
+
+  .msg-bubble { white-space: normal; }
+
+  .code-block {
+    position: relative;
+    margin: 8px 0;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #060910;
+    overflow: hidden;
+  }
+
+  .code-block-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+    background: rgba(255,255,255,0.04);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .code-lang {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.62rem;
+    color: var(--accent);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .copy-btn {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.62rem;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: all 0.2s;
+  }
+
+  .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .copy-btn.copied { border-color: #00ff88; color: #00ff88; }
+
+  .code-block pre {
+    margin: 0;
+    padding: 12px 14px;
+    overflow-x: auto;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    color: #e2edf5;
+    white-space: pre;
+  }
+
+  .code-block pre::-webkit-scrollbar { height: 3px; }
+  .code-block pre::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .msg-text-segment { white-space: pre-wrap; }
+
+  .typing .msg-bubble { display: flex; align-items: center; gap: 5px; padding: 14px 18px; }
+
+  .typing-dot {
+    width: 6px; height: 6px;
+    background: var(--accent);
+    border-radius: 50%;
+    animation: bounce 1.2s ease-in-out infinite;
+  }
+
+  .typing-dot:nth-child(2) { animation-delay: 0.2s; background: var(--accent2); }
+  .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+  @keyframes bounce {
+    0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+    40% { transform: translateY(-6px); opacity: 1; }
+  }
+
+  .input-area {
+    padding: 14px 16px;
+    border-top: 1px solid var(--border);
+    background: rgba(8,11,16,0.95);
+    backdrop-filter: blur(10px);
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    flex-shrink: 0;
+  }
+
+  #input {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    font-size: 0.88rem;
+    padding: 11px 14px;
+    border-radius: 10px;
+    resize: none;
+    min-height: 44px;
+    max-height: 120px;
+    outline: none;
+    transition: border-color 0.2s;
+    line-height: 1.5;
+  }
+
+  #input:focus { border-color: var(--accent); }
+  #input::placeholder { color: var(--muted); }
+
+  #send-btn {
+    width: 44px; height: 44px;
+    background: var(--accent);
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+
+  #send-btn:hover { background: #33ecff; transform: scale(1.05); }
+  #send-btn:disabled { background: var(--border); cursor: not-allowed; transform: none; }
+  #send-btn svg { width: 17px; height: 17px; fill: #080b10; }
+
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+  }
+
+  .modal-overlay.hidden { display: none; }
+
+  .modal {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    min-width: 300px;
+    max-width: 400px;
+    width: 90%;
+  }
+
+  .modal h3 { font-size: 1rem; font-weight: 800; color: #fff; margin-bottom: 14px; }
+
+  .modal input, .modal select {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 9px 12px;
+    border-radius: 8px;
+    font-family: 'Syne', sans-serif;
+    font-size: 0.88rem;
+    outline: none;
+    margin-bottom: 14px;
+  }
+
+  .modal input:focus, .modal select:focus { border-color: var(--accent); }
+  .modal select option { background: var(--surface2); }
+
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+  .btn-cancel {
+    padding: 7px 16px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 7px;
+    cursor: pointer;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.72rem;
+    transition: all 0.2s;
+  }
+
+  .btn-cancel:hover { border-color: var(--text); color: var(--text); }
+
+  .btn-confirm {
+    padding: 7px 16px;
+    background: var(--accent);
+    border: none;
+    color: #080b10;
+    border-radius: 7px;
+    cursor: pointer;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    transition: background 0.2s;
+  }
+
+  .btn-confirm:hover { background: #33ecff; }
+  .btn-confirm.danger { background: var(--danger); color: #fff; }
+  .btn-confirm.danger:hover { background: #ff6b7a; }
+
+  .modal-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.68rem;
+    color: var(--muted);
+    margin-bottom: 6px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+
+<div class="modal-overlay hidden" id="modal-overlay">
+  <div class="modal" id="modal">
+    <h3 id="modal-title">Rename</h3>
+    <div id="modal-body"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-confirm" id="modal-confirm" onclick="modalConfirm()">OK</button>
+    </div>
+  </div>
+</div>
+
+<div style="display:flex;flex-direction:column;height:100vh;overflow:hidden;">
+  <div class="app">
+
+    <div class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <button class="new-chat-btn" onclick="newChat()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          New Chat
+        </button>
+        <button class="new-folder-btn" onclick="promptNewFolder()">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+          New Folder
+        </button>
+      </div>
+      <div class="sidebar-list" id="sidebar-list"></div>
+      <div class="bookmarks-section" id="bookmarks-section" style="display:none">
+        <div class="bookmarks-label">⭐ Bookmarks</div>
+        <div id="bookmarks-list"></div>
+      </div>
+    </div>
+
+    <div class="main">
+      <header>
+        <div class="header-left">
+          <button class="sidebar-toggle" onclick="toggleSidebar()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+            </svg>
+          </button>
+          <span class="chat-title" id="chat-title" onclick="promptRename(currentChatId)">New Chat</span>
+        </div>
+        <div class="header-right">
+          <button class="popup-btn" onclick="openBlank()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/>
+              <polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+            </svg>
+            Open in Tab
+          </button>
+        </div>
+      </header>
+
+      <div id="messages">
+        <div class="welcome" id="welcome">
+          <h2>NEURAL CHAT</h2>
+          <p>powered by groq · llama 4</p>
+        </div>
+      </div>
+
+      <div class="input-area">
+        <textarea id="input" placeholder="Ask anything..." rows="1"
+          onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send()}"
+          oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea>
+        <button id="send-btn" onclick="send()">
+          <svg viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2L15 22 11 13 2 9l20-7z"/></svg>
+        </button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  // ── API KEY ──
+  const HARDCODED_KEY = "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";
+
+  // ── STORAGE ──
+  function loadData() {
+    try { return JSON.parse(localStorage.getItem('aichat_data') || 'null') || defaultData(); }
+    catch { return defaultData(); }
+  }
+
+  function defaultData() {
+    return { chats: {}, folders: { default: { name: 'Chats', open: true, chats: [] } } };
+  }
+
+  function saveData() { localStorage.setItem('aichat_data', JSON.stringify(data)); }
+
+  // ── STATE ──
+  let data = loadData();
+  let apiKey = localStorage.getItem('groq_key') || HARDCODED_KEY;
+  let currentChatId = null;
+  let history = [];
+  let busy = false;
+  let modalAction = null;
+
+  if (apiKey) localStorage.setItem('groq_key', apiKey);
+
+  // ── OPEN BLANK ──
+  function openBlank() {
+    const w = window.open('about:blank', '_blank');
+    const doc = w.document;
+    doc.open();
+    doc.write(document.documentElement.outerHTML);
+    doc.close();
+    window.location.replace('https://classroom.google.com');
+  }
+
+  // ── SIDEBAR ──
+  function toggleSidebar() {
+    document.getElementById('sidebar').classList.toggle('collapsed');
+  }
+
+  // ── HELPERS ──
+  function genId() { return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+  function escHtml(t) { return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  // ── NEW CHAT ──
+  function newChat(folderId) {
+    const id = genId();
+    folderId = folderId || 'default';
+    if (!data.folders[folderId]) folderId = 'default';
+    data.chats[id] = { id, name: 'New Chat', messages: [], folder: folderId, bookmarked: false, created: Date.now() };
+    if (!data.folders[folderId].chats) data.folders[folderId].chats = [];
+    data.folders[folderId].chats.push(id);
+    saveData();
+    loadChat(id);
+    renderSidebar();
+  }
+
+  // ── LOAD CHAT ──
+  function loadChat(id) {
+    if (!data.chats[id]) return;
+    currentChatId = id;
+    const chat = data.chats[id];
+    history = chat.messages.map(m => ({ role: m.role, content: m.content }));
+    document.getElementById('chat-title').textContent = chat.name;
+    const msgs = document.getElementById('messages');
+    msgs.innerHTML = '';
+    if (chat.messages.length === 0) {
+      msgs.innerHTML = `<div class="welcome" id="welcome"><h2>NEURAL CHAT</h2><p>powered by groq · llama 4</p></div>`;
+    } else {
+      chat.messages.forEach(m => renderMsg(m.role === 'user' ? 'user' : 'ai', m.content));
+    }
+    renderSidebar();
+  }
+
+  // ── RENDER MSG ──
+  function formatMessage(text) {
+    const parts = text.split(/(```[\s\S]*?```)/g);
+    return parts.map(part => {
+      const codeMatch = part.match(/^```(\w*)\n?([\s\S]*?)```$/);
+      if (codeMatch) {
+        const lang = codeMatch[1] || 'code';
+        const code = codeMatch[2].replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        const id = genId();
+        return `<div class="code-block">
+          <div class="code-block-header">
+            <span class="code-lang">${escHtml(lang)}</span>
+            <button class="copy-btn" id="cb-${id}" onclick="copyCode('cb-${id}', \`${codeMatch[2].replace(/\\/g,'\\\\').replace(/`/g,'\\`').replace(/\$/g,'\\$')}\`)">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+              Copy
+            </button>
+          </div>
+          <pre>${code}</pre>
+        </div>`;
+      }
+      return `<span class="msg-text-segment">${escHtml(part)}</span>`;
+    }).join('');
+  }
+
+  function copyCode(btnId, code) {
+    navigator.clipboard.writeText(code).then(() => {
+      const btn = document.getElementById(btnId);
+      if (!btn) return;
+      btn.classList.add('copied');
+      btn.innerHTML = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Copied!`;
+      setTimeout(() => {
+        btn.classList.remove('copied');
+        btn.innerHTML = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg> Copy`;
+      }, 2000);
+    });
+  }
+
+  function renderMsg(role, text) {
+    const welcome = document.getElementById('welcome');
+    if (welcome) welcome.remove();
+    const msgs = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = 'msg ' + role;
+    const content = role === 'ai' ? formatMessage(text) : `<span class="msg-text-segment">${escHtml(text)}</span>`;
+    div.innerHTML = `<div class="msg-label">${role==='user'?'YOU':'AI'}</div><div class="msg-bubble">${content}</div>`;
+    msgs.appendChild(div);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  function showTyping() {
+    const msgs = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = 'msg ai typing';
+    div.id = 'typing';
+    div.innerHTML = `<div class="msg-label">AI</div><div class="msg-bubble"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>`;
+    msgs.appendChild(div);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  // ── SEND ──
+  async function send() {
+    if (busy) return;
+    if (!currentChatId) newChat();
+    const input = document.getElementById('input');
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    input.style.height = 'auto';
+    busy = true;
+    document.getElementById('send-btn').disabled = true;
+    if (data.chats[currentChatId].messages.length === 0) {
+      data.chats[currentChatId].name = text.slice(0,32) + (text.length>32?'…':'');
+      document.getElementById('chat-title').textContent = data.chats[currentChatId].name;
+    }
+    renderMsg('user', text);
+    history.push({ role: 'user', content: text });
+    data.chats[currentChatId].messages.push({ role: 'user', content: text });
+    saveData();
+    showTyping();
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'meta-llama/llama-4-scout-17b-16e-instruct', messages: history, max_tokens: 1024 })
+      });
+      const d = await res.json();
+      document.getElementById('typing')?.remove();
+      if (d.error) {
+        renderMsg('ai', '⚠️ Error: ' + d.error.message);
+      } else {
+        const reply = d.choices[0].message.content;
+        history.push({ role: 'assistant', content: reply });
+        data.chats[currentChatId].messages.push({ role: 'assistant', content: reply });
+        saveData();
+        renderMsg('ai', reply);
+        renderSidebar();
+      }
+    } catch(e) {
+      document.getElementById('typing')?.remove();
+      renderMsg('ai', '⚠️ Network error.');
+    }
+    busy = false;
+    document.getElementById('send-btn').disabled = false;
+    input.focus();
+  }
+
+  // ── SIDEBAR RENDER ──
+  function renderSidebar() {
+    const list = document.getElementById('sidebar-list');
+    list.innerHTML = '';
+    Object.entries(data.folders).forEach(([fid, folder]) => {
+      const el = document.createElement('div');
+      el.className = 'folder' + (folder.open ? ' open' : '');
+      el.innerHTML = `
+        <div class="folder-header" onclick="toggleFolder('${fid}')">
+          <span style="font-size:0.8rem">📁</span>
+          <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(folder.name)}</span>
+          <div class="folder-actions" onclick="event.stopPropagation()">
+            <button class="icon-btn" onclick="newChat('${fid}')" title="New chat">＋</button>
+            <button class="icon-btn" onclick="promptRenameFolder('${fid}')" title="Rename">✏️</button>
+            <button class="icon-btn danger" onclick="promptDeleteFolder('${fid}')" title="Delete">🗑</button>
+          </div>
+          <span class="folder-arrow">▶</span>
+        </div>
+        <div class="folder-chats" id="fc-${fid}"></div>
+      `;
+      list.appendChild(el);
+      const chatsEl = el.querySelector(`#fc-${fid}`);
+      (folder.chats || []).forEach(cid => { if (data.chats[cid]) chatsEl.appendChild(makeChatItem(cid)); });
+    });
+    const bookmarked = Object.values(data.chats).filter(c => c.bookmarked);
+    const bSection = document.getElementById('bookmarks-section');
+    const bList = document.getElementById('bookmarks-list');
+    bList.innerHTML = '';
+    if (bookmarked.length > 0) {
+      bSection.style.display = 'block';
+      bookmarked.forEach(c => bList.appendChild(makeChatItem(c.id)));
+    } else {
+      bSection.style.display = 'none';
+    }
+  }
+
+  function makeChatItem(cid) {
+    const chat = data.chats[cid];
+    const div = document.createElement('div');
+    div.className = 'chat-item' + (cid===currentChatId?' active':'') + (chat.bookmarked?' bookmarked':'');
+    div.innerHTML = `
+      <span class="bookmark-icon">★</span>
+      <span class="chat-item-name">${escHtml(chat.name)}</span>
+      <div class="chat-item-actions">
+        <button class="icon-btn star" onclick="event.stopPropagation();toggleBookmark('${cid}')" title="Bookmark">★</button>
+        <button class="icon-btn" onclick="event.stopPropagation();promptMove('${cid}')" title="Move">📁</button>
+        <button class="icon-btn" onclick="event.stopPropagation();promptRename('${cid}')" title="Rename">✏️</button>
+        <button class="icon-btn danger" onclick="event.stopPropagation();promptDelete('${cid}')" title="Delete">🗑</button>
+      </div>
+    `;
+    div.addEventListener('click', () => loadChat(cid));
+    return div;
+  }
+
+  function toggleFolder(fid) { data.folders[fid].open=!data.folders[fid].open; saveData(); renderSidebar(); }
+  function toggleBookmark(cid) { data.chats[cid].bookmarked=!data.chats[cid].bookmarked; saveData(); renderSidebar(); }
+
+  // ── MODAL ──
+  function showModal(title, bodyHtml, confirmLabel, confirmClass, action) {
+    document.getElementById('modal-title').textContent = title;
+    document.getElementById('modal-body').innerHTML = bodyHtml;
+    const btn = document.getElementById('modal-confirm');
+    btn.textContent = confirmLabel;
+    btn.className = 'btn-confirm' + (confirmClass?' '+confirmClass:'');
+    modalAction = action;
+    document.getElementById('modal-overlay').classList.remove('hidden');
+    setTimeout(() => { const i = document.querySelector('#modal-body input'); if(i) i.focus(); }, 50);
+  }
+
+  function closeModal() { document.getElementById('modal-overlay').classList.add('hidden'); modalAction=null; }
+  function modalConfirm() { if(modalAction) modalAction(); closeModal(); }
+
+  function promptRename(cid) {
+    if (!cid||!data.chats[cid]) return;
+    showModal('Rename Chat', `<div class="modal-label">Name</div><input id="modal-input" value="${escHtml(data.chats[cid].name)}" maxlength="60">`, 'Rename', '', () => {
+      const val = document.getElementById('modal-input').value.trim();
+      if (!val) return;
+      data.chats[cid].name = val;
+      if (cid===currentChatId) document.getElementById('chat-title').textContent = val;
+      saveData(); renderSidebar();
+    });
+  }
+
+  function promptRenameFolder(fid) {
+    showModal('Rename Folder', `<div class="modal-label">Name</div><input id="modal-input" value="${escHtml(data.folders[fid].name)}" maxlength="40">`, 'Rename', '', () => {
+      const val = document.getElementById('modal-input').value.trim();
+      if (!val) return;
+      data.folders[fid].name = val;
+      saveData(); renderSidebar();
+    });
+  }
+
+  function promptNewFolder() {
+    showModal('New Folder', `<div class="modal-label">Folder Name</div><input id="modal-input" placeholder="e.g. School, Work..." maxlength="40">`, 'Create', '', () => {
+      const val = document.getElementById('modal-input').value.trim();
+      if (!val) return;
+      const fid = genId();
+      data.folders[fid] = { name: val, open: true, chats: [] };
+      saveData(); renderSidebar();
+    });
+  }
+
+  function promptDelete(cid) {
+    showModal('Delete Chat', `<p style="color:var(--muted);font-size:0.85rem">Delete "<b style="color:var(--text)">${escHtml(data.chats[cid].name)}</b>"? Cannot be undone.</p>`, 'Delete', 'danger', () => {
+      Object.values(data.folders).forEach(f => { f.chats=(f.chats||[]).filter(id=>id!==cid); });
+      delete data.chats[cid];
+      saveData();
+      if (currentChatId===cid) {
+        currentChatId=null; history=[];
+        document.getElementById('messages').innerHTML=`<div class="welcome" id="welcome"><h2>NEURAL CHAT</h2><p>powered by groq · llama 4</p></div>`;
+        document.getElementById('chat-title').textContent='New Chat';
+      }
+      renderSidebar();
+    });
+  }
+
+  function promptDeleteFolder(fid) {
+    if (fid==='default') { alert("Can't delete the default folder."); return; }
+    const fc = data.folders[fid].chats || [];
+    showModal('Delete Folder', `<p style="color:var(--muted);font-size:0.85rem">Delete "<b style="color:var(--text)">${escHtml(data.folders[fid].name)}</b>"? ${fc.length} chat(s) move to Chats.</p>`, 'Delete', 'danger', () => {
+      fc.forEach(cid => { if(data.chats[cid]){ data.chats[cid].folder='default'; data.folders.default.chats.push(cid); } });
+      delete data.folders[fid];
+      saveData(); renderSidebar();
+    });
+  }
+
+  function promptMove(cid) {
+    const opts = Object.entries(data.folders).map(([fid,f])=>`<option value="${fid}" ${data.chats[cid].folder===fid?'selected':''}>${escHtml(f.name)}</option>`).join('');
+    showModal('Move to Folder', `<div class="modal-label">Select Folder</div><select id="modal-select">${opts}</select>`, 'Move', '', () => {
+      const newFid = document.getElementById('modal-select').value;
+      const oldFid = data.chats[cid].folder;
+      if (newFid===oldFid) return;
+      if (data.folders[oldFid]) data.folders[oldFid].chats=data.folders[oldFid].chats.filter(id=>id!==cid);
+      data.chats[cid].folder=newFid;
+      if (!data.folders[newFid].chats) data.folders[newFid].chats=[];
+      data.folders[newFid].chats.push(cid);
+      saveData(); renderSidebar();
+    });
+  }
+
+  document.getElementById('modal-overlay').addEventListener('click', function(e){ if(e.target===this) closeModal(); });
+  document.addEventListener('keydown', e => {
+    if (e.key==='Escape') closeModal();
+    if (e.key==='Enter' && !document.getElementById('modal-overlay').classList.contains('hidden')) {
+      const i = document.querySelector('#modal-body input');
+      if (i && document.activeElement===i) modalConfirm();
+    }
+  });
+
+  // ── INIT ──
+  if (!data.folders.default) { data.folders.default={ name:'Chats', open:true, chats:[] }; saveData(); }
+  renderSidebar();
+  const allChats = Object.values(data.chats).sort((a,b)=>b.created-a.created);
+  if (allChats.length>0) loadChat(allChats[0].id); else newChat();
+</script>
+</body>
+</html>
